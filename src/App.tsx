@@ -1,179 +1,240 @@
-﻿import { useEffect, useMemo, useState } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+﻿import { useEffect, useState, type ChangeEvent } from 'react';
+import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import styles from './App.module.css';
-import {
-  loadFilingsFromBuffer,
-  loadSampleFilings,
-  MAX_FILINGS_BYTES,
-  type ProcessedFiling,
-} from './data/filingsLoader';
-import { normalizeToCrore, summarizeFilings } from './data/metrics';
-import type { DatasetState } from './types/filings';
+import { MAX_BYTES, readDataset, type Dataset } from './data/load';
+import type { SourceRef } from './data/parse';
+import { latestRevenueChange, type YearSummary } from './data/years';
 
-export function App() {
-  const [dataset, setDataset] = useState<DatasetState | null>(null);
-  const [processed, setProcessed] = useState<ProcessedFiling[]>([]);
-  const [rawCount, setRawCount] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+const PAGE = 50;
+
+const lakhs = (inr: number) => (inr / 100_000).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const margin = (profit: number, revenue: number) =>
+  revenue > 0 ? `${((profit / revenue) * 100).toFixed(1)}%` : '—';
+
+function download(data: Dataset) {
+  const url = URL.createObjectURL(new Blob([data.bytes], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = data.fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Each ID links to its original record in the register.
+function Sources({ refs }: { refs: SourceRef[] }) {
+  return (
+    <span className={styles.sources}>
+      {refs.slice(0, 6).map((r) => (
+        <a key={r.index} href={`#record-${r.index}`}>{r.id || `row ${r.index + 1}`}</a>
+      ))}
+    </span>
+  );
+}
+
+function YearRow({ year }: { year: YearSummary }) {
+  const { selected, candidates, superseded } = year;
+  return (
+    <tr>
+      <th scope="row">{year.financialYear}</th>
+      <td>{selected ? lakhs(selected.revenue.inr) : '—'}</td>
+      <td>{selected ? lakhs(selected.profit.inr) : '—'}</td>
+      <td>{selected ? margin(selected.profit.inr, selected.revenue.inr) : '—'}</td>
+      <td className={styles.note}>
+        {year.status === 'missing' && 'Not in file'}
+        {year.status === 'withheld' && (
+          <>
+            Withheld. {year.reason}
+            {candidates.map((f) => (
+              <div key={f.ref.index}>
+                As reported: revenue {String(f.raw.revenue)}, profit {String(f.raw.profit)} ({String(f.raw.unit)})
+              </div>
+            ))}
+          </>
+        )}
+        {superseded.map((f) => (
+          <div key={f.ref.index}>
+            Revised. Replaces <Sources refs={[f.ref]} /> (revenue {String(f.raw.revenue)}, profit{' '}
+            {String(f.raw.profit)} {String(f.raw.unit)})
+          </div>
+        ))}
+      </td>
+      <td><Sources refs={candidates.map((f) => f.ref)} /></td>
+    </tr>
+  );
+}
+
+function TrendChart({ title, data, dataKey }: { title: string; data: object[]; dataKey: string }) {
+  return (
+    <figure className={styles.chart}>
+      <figcaption>{title} (₹ lakhs)</figcaption>
+      <ResponsiveContainer width="100%" height={240}>
+        <BarChart data={data}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+          <XAxis dataKey="year" fontSize={12} />
+          <YAxis width={56} fontSize={12} />
+          <Tooltip />
+          <ReferenceLine y={0} stroke="#52525b" />
+          <Bar dataKey={dataKey} name={title} fill="#1d4e89" />
+        </BarChart>
+      </ResponsiveContainer>
+    </figure>
+  );
+}
+
+function Report({ data }: { data: Dataset }) {
+  const [shown, setShown] = useState(PAGE);
+  const { years, parsed } = data;
+  const latest = [...years].reverse().find((y) => y.selected);
+  const change = latestRevenueChange(years);
+  const issues = [...data.yearIssues, ...parsed.issues];
+  const chartData = years.map((y) => ({
+    year: y.financialYear,
+    Revenue: y.selected ? y.selected.revenue.inr / 100_000 : null,
+    Profit: y.selected ? y.selected.profit.inr / 100_000 : null,
+  }));
+
+  return (
+    <>
+      {latest?.selected && (
+        <section>
+          <h2>Latest usable year: FY {latest.financialYear}</h2>
+          <div className={styles.kpis}>
+            <div>
+              <span>Revenue</span>
+              <strong>₹{lakhs(latest.selected.revenue.inr)} lakhs</strong>
+              <Sources refs={[latest.selected.ref]} />
+            </div>
+            <div>
+              <span>Profit</span>
+              <strong>₹{lakhs(latest.selected.profit.inr)} lakhs</strong>
+              <Sources refs={[latest.selected.ref]} />
+            </div>
+            <div>
+              <span>Margin (profit ÷ revenue)</span>
+              <strong>{margin(latest.selected.profit.inr, latest.selected.revenue.inr)}</strong>
+              <Sources refs={[latest.selected.ref]} />
+            </div>
+            {change && (
+              <div>
+                <span>
+                  Revenue change, FY {change.from} to {change.to}{' '}
+                  ({change.yearsApart === 1 ? 'year-on-year' : `${change.yearsApart}-year change, not YoY`})
+                </span>
+                <strong>{change.percent > 0 ? '+' : ''}{change.percent.toFixed(1)}%</strong>
+                <Sources refs={change.refs} />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h2>Performance</h2>
+        <p className={styles.note}>Empty slots are years that are missing or withheld. See the table for which.</p>
+        <TrendChart title="Revenue" data={chartData} dataKey="Revenue" />
+        <TrendChart title="Profit" data={chartData} dataKey="Profit" />
+        <div className={styles.tableWrap}>
+          <table>
+            <thead>
+              <tr><th>FY</th><th>Revenue (₹ lakhs)</th><th>Profit (₹ lakhs)</th><th>Margin</th><th>Notes</th><th>Source</th></tr>
+            </thead>
+            <tbody>{years.map((y) => <YearRow key={y.financialYear} year={y} />)}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2>Data quality ({issues.length})</h2>
+        <ul>
+          {issues.slice(0, PAGE).map((issue, i) => (
+            <li key={i}>{issue.message} <Sources refs={issue.refs} /></li>
+          ))}
+        </ul>
+        {issues.length > PAGE && <p>{issues.length - PAGE} more issues not shown.</p>}
+      </section>
+
+      <section>
+        <h2>Filing register</h2>
+        <p className={styles.note}>
+          {parsed.rawCount} records in the file, {parsed.filings.length} after combining identical copies.
+        </p>
+        {parsed.filings.slice(0, shown).map((f) => (
+          <details key={f.ref.index} className={styles.record}>
+            {/* Anchors sit in the summary so links work while the record is closed. */}
+            <summary>
+              {[f.ref, ...f.duplicates].map((r) => <span key={r.index} id={`record-${r.index}`} />)}
+              {f.ref.id} · {f.form} · filed {f.filedOn ?? 'unknown'}
+              {f.duplicates.length > 0 && ` · ${f.duplicates.length + 1} copies`}
+            </summary>
+            <pre>{JSON.stringify(f.raw, null, 2)}</pre>
+          </details>
+        ))}
+        {shown < parsed.filings.length && (
+          <button type="button" onClick={() => setShown(shown + PAGE)}>Show more</button>
+        )}
+      </section>
+    </>
+  );
+}
+
+export default function App() {
+  const [sample, setSample] = useState<Dataset | null>(null);
+  const [data, setData] = useState<Dataset | null>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    loadSampleFilings('/filings.json')
-      .then(({ dataset: ds, pipeline }) => {
-        setDataset(ds);
-        setProcessed(pipeline.processed);
-        setRawCount(pipeline.rawCount);
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load filings.');
-      });
+    async function loadSample() {
+      const response = await fetch('/filings.json');
+      if (!response.ok) throw new Error('The sample file could not be loaded.');
+      const loaded = readDataset(await response.arrayBuffer(), 'filings.json');
+      setSample(loaded);
+      setData((current) => current ?? loaded);
+    }
+    loadSample().catch((err: Error) => setError(err.message));
   }, []);
 
-  const summary = useMemo(
-    () => summarizeFilings(rawCount, processed),
-    [rawCount, processed]
-  );
-
-  const chartData = useMemo(() => {
-    const byFy = new Map<string, { fy: string; revenueCr: number }>();
-    for (const item of processed) {
-      if (!item.includeInTrends) continue;
-      const fy = item.record.fy ?? 'Unknown';
-      const val = normalizeToCrore(item.record.revenue, item.record.unit) ?? 0;
-      const existing = byFy.get(fy) ?? { fy, revenueCr: 0 };
-      existing.revenueCr += val;
-      byFy.set(fy, existing);
-    }
-    return Array.from(byFy.values());
-  }, [processed]);
-
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.target;
+    const file = input.files?.[0];
     if (!file) return;
-    setError(null);
-
-    if (file.size > MAX_FILINGS_BYTES) {
-      setError('File exceeds the 5MB limit.');
-      return;
-    }
-
     try {
-      const buffer = await file.arrayBuffer();
-      const { dataset: ds, pipeline } = await loadFilingsFromBuffer(
-        buffer,
-        file.name,
-        false
-      );
-      setDataset(ds);
-      setProcessed(pipeline.processed);
-      setRawCount(pipeline.rawCount);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Invalid JSON upload.');
+      if (file.size > MAX_BYTES) throw new Error('The file is larger than the 5 MB limit.');
+      setData(readDataset(await file.arrayBuffer(), file.name));
+      setError('');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'The file could not be read.';
+      setError(`${file.name} was not loaded. ${reason}`);
+    } finally {
+      input.value = ''; // lets the same file be chosen again
     }
-  }
-
-  function downloadOriginalBytes() {
-    if (!dataset) return;
-    const blob = new Blob([dataset.rawBytes], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = dataset.sourceName || 'filings.json';
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   return (
     <main className={styles.page}>
       <header className={styles.header}>
         <div>
-          <h1>Tarangini Packaging Private Limited</h1>
-          <p>
-            Source: <strong>{dataset?.sourceName ?? 'Loading...'}</strong>{' '}
-            {dataset?.isSample ? '(Sample)' : '(Uploaded)'}
-          </p>
+          <h1>{data?.parsed.company ?? 'Company report'}</h1>
+          {data && (
+            <p className={styles.note}>
+              {data === sample ? 'Fictional sample data' : `Uploaded file: ${data.fileName}`}
+              {data.years.length > 0 && ` · FY ${data.years[0].financialYear} to ${data.years[data.years.length - 1].financialYear}`}
+            </p>
+          )}
         </div>
-        <div>
-          <input type="file" accept="application/json,.json" onChange={handleFileChange} />
-          <button type="button" onClick={downloadOriginalBytes} disabled={!dataset}>
-            Download Raw JSON
-          </button>
+        <div className={styles.actions}>
+          <label>Load file <input type="file" accept=".json,application/json" onChange={upload} /></label>
+          {data && <button type="button" onClick={() => download(data)}>Download original JSON</button>}
+          {sample && data !== sample && (
+            <>
+              <button type="button" onClick={() => { setData(sample); setError(''); }}>Return to sample</button>
+              <button type="button" onClick={() => download(sample)}>Download sample</button>
+            </>
+          )}
         </div>
       </header>
-
-      {error && <p className={styles.error}>{error}</p>}
-
-      <section className={styles.kpis}>
-        <div className={styles.card}>
-          <div className={styles.label}>Raw Records</div>
-          <div className={styles.value}>{summary.totalRawRecords}</div>
-        </div>
-        <div className={styles.card}>
-          <div className={styles.label}>Trend Included</div>
-          <div className={styles.value}>{summary.trendCount}</div>
-        </div>
-        <div className={styles.card}>
-          <div className={styles.label}>Superseded</div>
-          <div className={styles.value}>{summary.supersededCount}</div>
-        </div>
-        <div className={styles.card}>
-          <div className={styles.label}>Missing FY2020-21</div>
-          <div className={styles.value}>{summary.missingPeriodCount}</div>
-        </div>
-        <div className={styles.card}>
-          <div className={styles.label}>Flagged</div>
-          <div className={styles.value}>{summary.flaggedCount}</div>
-        </div>
-      </section>
-
-      <section className={styles.chartBox}>
-        <h2>Revenue Trend (Excludes FY2020-21 &amp; FY2023-24)</h2>
-        <div style={{ width: '100%', height: 280 }}>
-          <ResponsiveContainer>
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="fy" />
-              <YAxis />
-              <Tooltip />
-              <Bar dataKey="revenueCr" name="Revenue (₹ Cr)" />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-
-      <section className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Filing ID</th>
-              <th>FY</th>
-              <th>Status</th>
-              <th>In Trends</th>
-              <th>Flags</th>
-            </tr>
-          </thead>
-          <tbody>
-            {processed.map((row) => (
-              <tr key={`${row.record.filingId}-${row.record.fy ?? ''}`}>
-                <td>{row.record.filingId}</td>
-                <td>{row.record.fy ?? '—'}</td>
-                <td>{row.status}</td>
-                <td>{row.includeInTrends ? 'Yes' : 'No'}</td>
-                <td>{row.flags.join(', ') || 'None'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {/* The key resets the register's paging when the dataset changes. */}
+      {data ? <Report key={data.fileName + data.bytes.byteLength} data={data} /> : !error && <p>Loading…</p>}
     </main>
   );
 }
-
-export default App;
