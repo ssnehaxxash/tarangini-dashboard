@@ -1,8 +1,10 @@
 ﻿import { useEffect, useState, type ChangeEvent } from 'react';
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import styles from './App.module.css';
+import { Sources } from './components/Sources';
+import { Timeline } from './components/Timeline';
+import { directorsFromFilings } from './data/directors';
 import { MAX_BYTES, readDataset, type Dataset } from './data/load';
-import type { SourceRef } from './data/parse';
 import { latestRevenueChange, type YearSummary } from './data/years';
 
 const PAGE = 50;
@@ -18,17 +20,6 @@ function download(data: Dataset) {
   link.download = data.fileName;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-// Each ID links to its original record in the register.
-function Sources({ refs }: { refs: SourceRef[] }) {
-  return (
-    <span className={styles.sources}>
-      {refs.slice(0, 6).map((r) => (
-        <a key={r.index} href={`#record-${r.index}`}>{r.id || `row ${r.index + 1}`}</a>
-      ))}
-    </span>
-  );
 }
 
 function YearRow({ year }: { year: YearSummary }) {
@@ -86,6 +77,7 @@ function Report({ data }: { data: Dataset }) {
   const { years, parsed } = data;
   const latest = [...years].reverse().find((y) => y.selected);
   const change = latestRevenueChange(years);
+  const directors = directorsFromFilings(parsed.filings);
   const issues = [...data.yearIssues, ...parsed.issues];
   const chartData = years.map((y) => ({
     year: y.financialYear,
@@ -128,6 +120,14 @@ function Report({ data }: { data: Dataset }) {
         </section>
       )}
 
+      {directors.refs.length > 0 && (
+        <p>
+          <strong>Directors, based on the available filings:</strong>{' '}
+          {directors.names.join(', ') || 'none recorded'} <Sources refs={directors.refs} />
+          <span className={styles.note}> Not a verified current list.</span>
+        </p>
+      )}
+
       <section>
         <h2>Performance</h2>
         <p className={styles.note}>Empty slots are years that are missing or withheld. See the table for which.</p>
@@ -142,6 +142,8 @@ function Report({ data }: { data: Dataset }) {
           </table>
         </div>
       </section>
+
+      <Timeline data={data} />
 
       <section>
         <h2>Data quality ({issues.length})</h2>
