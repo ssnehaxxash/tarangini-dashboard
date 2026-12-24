@@ -1,6 +1,12 @@
-.timeline { list-style: none; margin: 0; padding: 0; border-left: 2px solid #d4d4d8; }
-.timeline > li { padding: 0 0 20px 16px; overflow-wrap: anywhere; }
-.timeline h3 { margin: 0; font-size: 16px; }
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline > li { position: relative; margin-left: 6px; padding: 0 0 20px 20px; border-left: 2px solid #cbd5e1; overflow-wrap: anywhere; }
+.timeline > li::before { content: ''; position: absolute; left: -7px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--dot); }
+.usable { --dot: #2563eb; }
+.withheld { --dot: #d97706; }
+.missing { --dot: #94a3b8; }
+.timeline h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
+.badge { padding: 1px 8px; border-radius: 999px; background: #e2e8f0; color: #334155; font-size: 12px; }
+.withheld .badge { background: #fef3c7; color: #92400e; }
 .timeline p { margin: 4px 0; }
 .timeline ul { margin: 4px 0; padding-left: 20px; }
 .hint { color: #52525b; font-size: 13px; }

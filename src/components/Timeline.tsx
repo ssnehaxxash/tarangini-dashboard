@@ -46,7 +46,7 @@ function accountsLine({ status, selected, superseded }: YearSummary): string {
 
 export function Timeline({ data }: { data: Dataset }) {
   return (
-    <section>
+    <section id="timeline">
       <h2>Year by year</h2>
       <p className={styles.hint}>
         Financial years run April to March. “Year derived” means it was worked out from the filing date.
@@ -61,8 +61,14 @@ export function Timeline({ data }: { data: Dataset }) {
               (issue.financialYear === year.financialYear || issue.refs.some((r) => rows.has(r.index))),
           );
           return (
-            <li key={year.financialYear}>
-              <h3>FY {year.financialYear}</h3>
+            <li key={year.financialYear} id={`fy-${year.financialYear}`} className={styles[year.status]}>
+              <h3>
+                FY {year.financialYear}
+                {year.status !== 'usable' && (
+                  <span className={styles.badge}>{year.status === 'missing' ? 'Not in file' : 'Withheld'}</span>
+                )}
+                {year.selected && year.superseded.length > 0 && <span className={styles.badge}>Revised</span>}
+              </h3>
               <p>
                 {accountsLine(year)} <Sources refs={year.candidates.map((f) => f.ref)} />
               </p>

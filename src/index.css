@@ -1,6 +1,8 @@
-:root { font-family: system-ui, 'Segoe UI', Roboto, sans-serif; color: #18181b; background: #fff; color-scheme: light; line-height: 1.5; }
+:root { font-family: system-ui, 'Segoe UI', Roboto, sans-serif; color: #18181b; background: #f8fafc; color-scheme: light; line-height: 1.5; }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
 h1 { font-size: clamp(22px, 4vw, 32px); line-height: 1.2; margin: 0; }
 h2 { font-size: 20px; margin: 0 0 12px; }
 a { color: #1d4e89; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

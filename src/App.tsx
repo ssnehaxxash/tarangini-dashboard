@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState, type ChangeEvent } from 'react';
-import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import styles from './App.module.css';
 import { Sources } from './components/Sources';
 import { Timeline } from './components/Timeline';
@@ -31,10 +31,10 @@ function YearRow({ year }: { year: YearSummary }) {
       <td>{selected ? lakhs(selected.profit.inr) : '—'}</td>
       <td>{selected ? margin(selected.profit.inr, selected.revenue.inr) : '—'}</td>
       <td className={styles.note}>
-        {year.status === 'missing' && 'Not in file'}
+        {year.status === 'missing' && <span className={styles.badge}>Not in file</span>}
         {year.status === 'withheld' && (
           <>
-            Withheld. {year.reason}
+            <span className={`${styles.badge} ${styles.amber}`}>Withheld</span> {year.reason}
             {candidates.map((f) => (
               <div key={f.ref.index}>
                 As reported: revenue {String(f.raw.revenue)}, profit {String(f.raw.profit)} ({String(f.raw.unit)})
@@ -54,7 +54,15 @@ function YearRow({ year }: { year: YearSummary }) {
   );
 }
 
-function TrendChart({ title, data, dataKey }: { title: string; data: object[]; dataKey: string }) {
+const jumpToYear = (year: string) =>
+  document.getElementById(`fy-${year}`)?.scrollIntoView({ block: 'center' });
+
+type Point = { year: string; Revenue: number | null; Profit: number | null };
+
+function TrendChart({ title, data, dataKey }: { title: string; data: Point[]; dataKey: 'Revenue' | 'Profit' }) {
+  // Blue for revenue; green for profit and red for losses.
+  const colour = (value: number | null) =>
+    dataKey === 'Revenue' ? '#2563eb' : (value ?? 0) < 0 ? '#dc2626' : '#059669';
   return (
     <figure className={styles.chart}>
       <figcaption>{title} (₹ lakhs)</figcaption>
@@ -65,7 +73,15 @@ function TrendChart({ title, data, dataKey }: { title: string; data: object[]; d
           <YAxis width={56} fontSize={12} />
           <Tooltip />
           <ReferenceLine y={0} stroke="#52525b" />
-          <Bar dataKey={dataKey} name={title} fill="#1d4e89" />
+          <Bar
+            dataKey={dataKey}
+            name={title}
+            radius={[4, 4, 0, 0]}
+            cursor="pointer"
+            onClick={(_: unknown, index: number) => jumpToYear(data[index].year)}
+          >
+            {data.map((point) => <Cell key={point.year} fill={colour(point[dataKey])} />)}
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </figure>
@@ -88,26 +104,26 @@ function Report({ data }: { data: Dataset }) {
   return (
     <>
       {latest?.selected && (
-        <section>
+        <section id="overview">
           <h2>Latest usable year: FY {latest.financialYear}</h2>
           <div className={styles.kpis}>
-            <div>
+            <div className={styles.blue}>
               <span>Revenue</span>
               <strong>₹{lakhs(latest.selected.revenue.inr)} lakhs</strong>
               <Sources refs={[latest.selected.ref]} />
             </div>
-            <div>
+            <div className={latest.selected.profit.inr < 0 ? styles.red : styles.green}>
               <span>Profit</span>
               <strong>₹{lakhs(latest.selected.profit.inr)} lakhs</strong>
               <Sources refs={[latest.selected.ref]} />
             </div>
-            <div>
+            <div className={latest.selected.profit.inr < 0 ? styles.red : styles.green}>
               <span>Margin (profit ÷ revenue)</span>
               <strong>{margin(latest.selected.profit.inr, latest.selected.revenue.inr)}</strong>
               <Sources refs={[latest.selected.ref]} />
             </div>
             {change && (
-              <div>
+              <div className={change.percent < 0 ? styles.red : styles.violet}>
                 <span>
                   Revenue change, FY {change.from} to {change.to}{' '}
                   ({change.yearsApart === 1 ? 'year-on-year' : `${change.yearsApart}-year change, not YoY`})
@@ -129,11 +145,12 @@ function Report({ data }: { data: Dataset }) {
       )}
 
       {issues.length > 0 && (
-        <p><a href="#data-quality">Read with care: {issues.length} data quality notes</a></p>
+        <p className={styles.callout}><a href="#data-quality">Read with care: {issues.length} data quality notes</a></p>
       )}
 
-      <section>
+      <section id="performance">
         <h2>Performance</h2>
+        <p className={styles.note}>Select a bar to jump to that year in the timeline.</p>
         <p className={styles.note}>
           No bar means no usable figure.{' '}
           {years.filter((y) => !y.selected)
@@ -164,7 +181,7 @@ function Report({ data }: { data: Dataset }) {
         {issues.length > PAGE && <p>{issues.length - PAGE} more issues not shown.</p>}
       </section>
 
-      <section>
+      <section id="register">
         <h2>Filing register</h2>
         <p className={styles.note}>
           {parsed.rawCount} records in the file, {parsed.filings.length} after combining identical copies.
@@ -243,6 +260,15 @@ export default function App() {
           )}
         </div>
       </header>
+      {data && (
+        <nav className={styles.nav} aria-label="Sections">
+          <a href="#overview">Overview</a>
+          <a href="#performance">Performance</a>
+          <a href="#timeline">Timeline</a>
+          <a href="#data-quality">Data quality</a>
+          <a href="#register">Filings</a>
+        </nav>
+      )}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {/* The key resets the register's paging when the dataset changes. */}
       {data ? <Report key={data.fileName + data.bytes.byteLength} data={data} /> : !error && <p>Loading…</p>}
