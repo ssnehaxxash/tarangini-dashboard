@@ -17,3 +17,4 @@
 .record { border-bottom: 1px solid #e4e4e7; padding: 8px 0; overflow-wrap: anywhere; }
 .record:has(span:target) { background: #fef9c3; }
 .record pre { overflow-x: auto; font-size: 13px; }
+.tableWrap th[scope="row"] { white-space: nowrap; }

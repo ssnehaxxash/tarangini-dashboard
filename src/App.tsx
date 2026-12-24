@@ -128,9 +128,18 @@ function Report({ data }: { data: Dataset }) {
         </p>
       )}
 
+      {issues.length > 0 && (
+        <p><a href="#data-quality">Read with care: {issues.length} data quality notes</a></p>
+      )}
+
       <section>
         <h2>Performance</h2>
-        <p className={styles.note}>Empty slots are years that are missing or withheld. See the table for which.</p>
+        <p className={styles.note}>
+          No bar means no usable figure.{' '}
+          {years.filter((y) => !y.selected)
+            .map((y) => `FY ${y.financialYear}: ${y.status === 'missing' ? 'not in file' : 'withheld'}`)
+            .join('; ')}
+        </p>
         <TrendChart title="Revenue" data={chartData} dataKey="Revenue" />
         <TrendChart title="Profit" data={chartData} dataKey="Profit" />
         <div className={styles.tableWrap}>
@@ -145,7 +154,7 @@ function Report({ data }: { data: Dataset }) {
 
       <Timeline data={data} />
 
-      <section>
+      <section id="data-quality">
         <h2>Data quality ({issues.length})</h2>
         <ul>
           {issues.slice(0, PAGE).map((issue, i) => (

@@ -8,7 +8,8 @@ const EVENTS_PER_YEAR = 20;
 
 const rupees = (value: unknown) =>
   typeof value === 'number' ? `₹${value.toLocaleString('en-IN')}` : 'amount not stated';
-const lakhs = (inr: number) => `₹${(inr / 100_000).toLocaleString('en-IN', { maximumFractionDigits: 2 })} lakhs`;
+const lakhs = (inr: number) =>
+  `${inr < 0 ? '−' : ''}₹${(Math.abs(inr) / 100_000).toLocaleString('en-IN', { maximumFractionDigits: 2 })} lakhs`;
 
 // Fixed wording built from the record, so nothing is inferred.
 function describe({ form, raw }: Filing): string {
