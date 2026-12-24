@@ -1,75 +1,74 @@
-# React + TypeScript + Vite
+# Tarangini Packaging · Company Intelligence
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Turns a fictional company’s raw MCA filing data into a year-by-year story. The company and every figure are made up.
 
-Currently, two official plugins are available:
+**Live:** https://tarangini-dashboard.vercel.app/
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Run locally
 
-## React Compiler
+Requires Node.js 20.19+ or 22.12+.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+npm run dev
+npm test
+npm run build
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+## What it shows
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+- Latest usable revenue, profit, margin and change, with source filing IDs
+- Revenue and profit charts with a table
+- A timeline, oldest first
+- Data quality notes and a register of the original records
+- Upload of another filings file, processed entirely in the browser
+- Download of the original file, byte for byte
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## How data problems are handled
 
+The source is never edited. Converted values are stored beside the original record.
+
+| Problem | Handling |
+|---|---|
+| Mixed units (rupees, lakhs, crores) | Converted to rupees, shown in lakhs. Unknown units are not guessed. |
+| Identical records (S1081) | Compared by content after normalising dates, then counted once. |
+| Same ID, different content | Neither record is used in figures. |
+| Revised accounts (S1171 over S1166) | The single record marked `Revised` is used. The original stays visible. |
+| Missing year (FY 2020-21) | Shown as “not in file”, never as zero. |
+| Suspected wrong unit (FY 2023-24) | Withheld from trends, with reported values shown. |
+| Loan repaid before registration | Flagged. The loan’s status is not inferred. |
+| Date written as `29/10/2019` | Read as DD/MM/YYYY and noted. |
+
+**Unit check:** a year is flagged when its revenue is at least 10× from both neighbouring years in the same direction, and another unit would bring it within 3× of both. These thresholds are judgement calls.
+
+## Assumptions
+
+- Financial years run April to March. Years for events are derived from filing dates.
+- Directors are worked out from the available filings. This is not a verified current list.
+- A filing date is not necessarily the date the event happened.
+
+## Structure
+
+```text
+src/data/        parsing, year rules, directors and tests
+src/components/  timeline and source links
+src/App.tsx      page layout, charts, upload and download
+public/          the original sample file
 ```
+
+The data rules are plain TypeScript with no React, so they can be tested directly.
+
+## Limitations
+
+- Uploads are limited to 5 MB and 10,000 records. Performance near these limits has not been measured.
+- The unit check cannot assess the first or last year, or a year beside a gap.
+- The register shows 50 records at a time, so a source link to a later record works only after using “Show more”.
+- For identical copies, the register displays one. The download contains all of them.
+- There are no automated interface tests. Layout and upload behaviour were checked by hand.
+
+## AI assistance
+
+Gemini was used for setup and the first implementation. Claude was used to assess the data, plan, review that implementation and write much of the replacement data and interface code. The review found that the first version expected different field names from the supplied file, although its tests passed. The tests now read the real sample.
+
+- Gemini conversation: https://share.gemini.google/R8aEoSMISi1I
+- Claude conversation: ADD LINK
