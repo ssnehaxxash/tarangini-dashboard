@@ -69,6 +69,4 @@ The data rules are plain TypeScript with no React, so they can be tested directl
 ## AI assistance
 
 Gemini was used for setup and the first implementation. Claude was used to assess the data, plan, review that implementation and write much of the replacement data and interface code. The review found that the first version expected different field names from the supplied file, although its tests passed. The tests now read the real sample.
-
-- Gemini conversation: https://share.gemini.google/R8aEoSMISi1I
-- Claude conversation: https://claude.ai/share/91b1840b-aa35-4aad-896f-3c90ab68a15a
+Saved copies of these conversations are in the `ai-chats/` folder.
